@@ -72,3 +72,46 @@ OSPF processo 1, área 0, nos dois roteadores, anunciando as redes locais e a re
 ## Conceitos praticados
 
 VLAN e trunk 802.1Q, router-on-a-stick, DHCP centralizado com `ip helper-address`, OSPF área 0 com dois roteadores, troubleshooting por isolamento (ping, `show ip ospf neighbor`, `show ip route`).
+
+## Parte 2 — Port-Security (31 de dezembro de 2026)
+
+Continuação do lab: travar portas de acesso por MAC, com `maximum 1`, violação `shutdown` e `mac-address sticky`, provando a queda da porta com um equipamento intruso e a recuperação depois.
+
+![Os 4 pools DHCP completos](imagens/pools-dhcp-completos.jpg)
+
+### Configuração
+
+Na porta do servidor (Switch0 Fa0/5, VLAN 30) e na porta do PC Financeiro (Switch0 Fa0/3):
+
+```text
+interface fastethernet0/5
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security violation shutdown
+ switchport port-security mac-address sticky
+```
+
+![Configuração na Fa0/3](imagens/port-security-config-fa03.jpg)
+
+### Teste de violação
+
+Com só o MAC do Server0 gravado como sticky (`0001.433D.B319`), o servidor foi desconectado e um PC intruso (PC4, MAC `000D.BD02.8522`) foi ligado na mesma Fa0/5. Resultado: `%PORT_SECURITY-2-PSECURE_VIOLATION`, porta em **err-disable**.
+
+![Violação na Fa0/5](imagens/port-security-violacao.jpg)
+
+![Topologia com a porta caída](imagens/port-security-topologia-violacao.jpg)
+
+### Recuperação
+
+Intruso retirado, Server0 reconectado e porta reativada com `shutdown` / `no shutdown` na interface. Rede de volta, tudo verde, e um novo pedido DHCP do RH foi atendido sem derrubar a porta.
+
+![Rede restaurada](imagens/port-security-rede-restaurada.jpg)
+
+### Erros no caminho (e o que ensinaram)
+
+1. **Port-Security na porta do roteador** — a Fa0/1 do Switch0 é o uplink/trunk para o Router0; com `maximum 1` ela caiu em err-disable repetidamente, porque por ali passam os MACs de várias máquinas. Port-Security é para porta de equipamento final, não para trunk/uplink. Correção: `no switchport port-security` na Fa0/1 e `shutdown`/`no shutdown`.
+2. **Sticky aprendeu o equipamento errado** — no primeiro teste, o switch gravou o MAC do PC intruso em vez do servidor, e a troca não gerou violação. Conferir com `show port-security address` quem ficou gravado antes de testar.
+3. **Dois MACs sticky na mesma porta** — depois de limpar e reaprender, os dois endereços ficaram como SecureSticky. Limpeza com `no switchport port-security mac-address sticky <MAC>` para cada um, deixar só o servidor falar primeiro e conferir a tabela com um único MAC.
+4. **MAC pode ser clonado** — Port-Security não é segurança absoluta; é uma camada contra plugar equipamento errado/acidente, combinada com outras proteções.
+
+Conceitos praticados: Port-Security, sticky MAC, violação shutdown/err-disable, recuperação de porta, leitura de `show port-security address` e troubleshooting por hipótese (alvo x controle).
